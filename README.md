@@ -76,7 +76,7 @@ We model sales as **transactions** (line items), not only a daily total:
 
 Around that we keep **dimension**-style reference data that mirrors basic Aussie retail:
 
-- **Staff** — name and related info (e.g. role)
+- **Staff** — role and related attribution keys (names stay out of gold)
 - **Location** — store vs online, state, channel
 - **Product** — SKU, category hierarchy, costs/prices
 - **Date** and **customer / loyalty** where available (guest checkout allowed)
@@ -204,18 +204,35 @@ Power BI and text-to-SQL both read **gold**, so figures stay aligned.
 
 ---
 
+## Data Governance
+
+A small **governance-as-code** layer lives in-repo under `governance/` and is checked in CI after `dbt build`:
+
+| Piece | Role |
+|-------|------|
+| `governance/classification.yaml` | Four sensitivity levels (`public` / `internal` / `confidential` / `restricted`); every gold column is labelled |
+| `governance/glossary.yaml` | Agreed metric definitions (grain, formula, owner, edge cases) |
+| `governance/RULES.md` | Seven numbered rules; rules 1–5 are enforced by `scripts/check_governance.py` |
+| `CODEOWNERS` | Owner review for governance files, gold models, and the AI schema prompt |
+
+**What this is for:** limit how much personal data (names, email, phone) appears in **gold reporting tables** and in the **ask-your-data** schema prompt — so if systems are breached, less personal information is exposed in reports and AI tools. That aligns with the spirit of Australian Privacy Principle 11 (security of personal information). **It does not stop hacking** and is not a production access-control or DLP system.
+
+Governance approach inspired by [maketools-company/datagovernance-as-code](https://github.com/maketools-company/datagovernance-as-code) (Apache License 2.0). Details: [docs/data-governance.md](docs/data-governance.md).
+
+---
+
 ## Continuous integration (CI)
 
 GitHub Actions runs on every **pull request** and on **pushes to `main`**.
 
 | Check | What it means |
 |-------|----------------|
-| **Green** | Source freshness OK; seeded DuckDB warehouse built; gold + SCD + business-rule tests passed; SQLFluff (relaxed) passed on models |
-| **Red** | Open the failed job log — usually a broken dbt model/test, stale source freshness, or a SQL lint finding |
+| **Green** | Source freshness OK; seeded DuckDB warehouse built; gold + SCD + business-rule tests passed; governance rules 1–5 passed; SQLFluff (relaxed) passed on models |
+| **Red** | Open the failed job log — usually a broken dbt model/test, stale source freshness, a governance classification/PII check, or a SQL lint finding |
 
-**What CI covers:** dbt transforms and tests on the committed `mysql/seed.sql` fixture (loaded straight into DuckDB — **no MySQL, Windows, or DLT** in Actions). Customer SCD2 needs a `dbt snapshot` step before gold; the workflow does that. CI also runs `dbt source freshness` (seed stamps `created_at` to “now”).
+**What CI covers:** dbt transforms and tests on the committed `mysql/seed.sql` fixture (loaded straight into DuckDB — **no MySQL, Windows, or DLT** in Actions). Customer SCD2 needs a `dbt snapshot` step before gold; the workflow does that. CI also runs `dbt source freshness` (seed stamps `created_at` to “now”), then **`scripts/check_governance.py`** after gold `dbt build`.
 
-**What CI does not cover:** live MySQL ingest, Power BI export, text-to-SQL, or the Alice state-move demo script. Branch protection (required checks) is optional and set in GitHub repo settings — not by this workflow.
+**What CI does not cover:** live MySQL ingest, Power BI export, live Gemini text-to-SQL, or the Alice state-move demo script. Branch protection (required checks) is optional and set in GitHub repo settings — not by this workflow.
 
 Local mirror of the CI dbt path:
 
@@ -225,6 +242,8 @@ cd dbt_model
 dbt run --exclude dim_customer fact_sales --profiles-dir .
 dbt snapshot --select snapshot_customer --profiles-dir .
 dbt build --select path:models/gold path:tests --profiles-dir .
+cd ..
+python scripts/check_governance.py
 ```
 
 ---
@@ -234,7 +253,8 @@ dbt build --select path:models/gold path:tests --profiles-dir .
 | Path | Role |
 |------|------|
 | `mysql/` | Shop-system DDL and seed |
-| `scripts/` | CI helpers (e.g. DuckDB seed without MySQL) |
+| `scripts/` | CI helpers (DuckDB seed, governance checks) |
+| `governance/` | Classification, glossary, and rule list (CI-enforced) |
 | `synthetic/` | Extra trading-day generators for incremental demos |
 | `ingestion/` | DLT MySQL → DuckDB (replace or incremental) |
 | `dbt_model/` | Bronze / silver / gold models and tests |
@@ -242,4 +262,4 @@ dbt build --select path:models/gold path:tests --profiles-dir .
 | `powerbi/` | Parquet export for Power BI |
 | `text2sql/` | Gold-only text-to-SQL (CLI + Streamlit) |
 | `docs/` | Business-friendly understanding, architecture, transformation, governance, and data-product guides |
-| `.github/workflows/` | CI (dbt + SQLFluff) |
+| `.github/workflows/` | CI (dbt + governance + SQLFluff) |

@@ -16,6 +16,7 @@ exposures:
       - ref('dim_product')
       - ref('dim_staff')
       - ref('dim_customer')
+      - ref('sales_daily_v1')
     owner:
       name: Analyst (maintainer)
       email: analyst@example.com
@@ -30,7 +31,8 @@ exposures:
     url: https://github.com/lehuukimlam/ausie-retail-reporting/tree/main/text2sql
     description: >
       Read-only natural-language questions over live DuckDB gold (main_gold only).
-      Same definitions as Power BI; not a write path.
+      Same definitions as Power BI; not a write path. Schema prompt excludes
+      restricted personal columns (names, email, phone).
     depends_on:
       - ref('fact_sales')
       - ref('dim_date')

@@ -41,6 +41,7 @@ GOLD_TABLES = [
     "dim_product",
     "dim_staff",
     "dim_customer",
+    "sales_daily_v1",
 ]
 
 

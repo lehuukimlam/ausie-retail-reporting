@@ -33,24 +33,30 @@ This portfolio uses **synthetic** retail data. Stakeholder roles above are the i
 | **Same definitions everywhere** | Revenue / returns / channel / category mean the same in docs, PBI, and chat | Manual + docs | [Glossary](./data-understanding.md#5-business-terms-and-reporting-definitions) |
 | **Required checks before “validated” refresh** | Gold dbt tests must pass on the normal pipeline path before export | Implemented | `run_pipeline.py` / `run_incremental.py` |
 | **Do not call skipped-test runs validated** | `--skip-test` is for development only | Manual | Runner flags |
-| **AI is read-only on gold** | No writes; AST allowlist of gold tables; no silver/raw; no file/`.env` reads; email/phone masked before Gemini | Implemented | `text2sql/executor.py`, `text2sql/pii.py` |
-| **Definition changes are recorded** | If Revenue or Category meaning changes, update glossary, dbt descriptions, AI context, and report labels together | Manual | Git + this docs set |
-| **Governance as code** | Freshness, contracts, business rules, and consumer lineage live in dbt YAML/SQL and fail CI when broken | Implemented | Section 3 below; PR #28 |
+| **AI is read-only on gold** | No writes; AST allowlist of gold tables; no silver/raw; no file/`.env` reads; email/phone masked before Gemini; schema prompt must not list restricted columns | Implemented | `text2sql/executor.py`, `text2sql/pii.py`, `text2sql/schema.py`, governance Rule 3 |
+| **Definition changes are recorded** | If Revenue or Category meaning changes, update glossary, dbt descriptions, AI context, and report labels together | Manual + CI glossary check | `governance/glossary.yaml` + Git + this docs set |
+| **Governance as code** | Freshness, contracts, business rules, consumer lineage, and sensitivity classification live in-repo and fail CI when broken | Implemented | Section 3 below |
 
 ---
 
 ## 3. Governance as code (what shipped)
 
-“Governance as code” means the trust rules are **machine-checked** in the same repo as the models. YAML and SQL under `dbt_model/` are the source of truth; this page explains them for humans.
+“Governance as code” means the trust rules are **machine-checked** in the same repo as the models. dbt YAML/SQL under `dbt_model/` plus the lightweight `governance/` pack are the source of truth; this page explains them for humans.
+
+Approach inspired by [maketools-company/datagovernance-as-code](https://github.com/maketools-company/datagovernance-as-code) (Apache-2.0), simplified for this project — not a copy of that repo.
 
 | Capability | Where it lives | What fails if wrong |
 |------------|----------------|---------------------|
 | Source freshness | `models/sources.yml` | `dbt source freshness` (CI step) |
-| Owner / PII tags | `sources.yml`, gold `schema.yml`, project `meta` | Docs / lineage metadata (not a runtime gate by itself) |
+| Sensitivity classification | `governance/classification.yaml` | `scripts/check_governance.py` (rules 1–2) |
+| Metric glossary | `governance/glossary.yaml` | `check_governance.py` (rule 5) |
+| Gold / AI PII gate | classification + DuckDB gold + `text2sql/schema.py` | `check_governance.py` (rules 2–3) |
+| Model owner + description | gold `schema.yml` / project `meta` | `check_governance.py` (rule 4) + docs |
 | Gold contracts | `models/gold/schema.yml` (`contract.enforced`) | `dbt run` / `dbt build` on gold |
 | Exposures | `models/exposures.yml` | Documented in `dbt docs`; deps must resolve |
 | Business-rule tests | `tests/assert_*.sql` + column tests | `dbt build` / `dbt test` |
 | Shared state mapping | `macros/au_state_code.sql` | Wrong mapping shows up in silver/gold + tests |
+| Owner review on sensitive paths | `CODEOWNERS` | Review process (rules 6–7 with dbt tests / branch protection) |
 
 ### 3.1 Source freshness
 
@@ -62,19 +68,21 @@ Default windows (dimensions / masters): **warn** after 36 hours, **error** after
 
 **CI note:** `scripts/ci_seed_duckdb.py` stamps `created_at` / `updated_at` to **now** so freshness can pass without a live MySQL feed. A local warehouse left on old seed timestamps will fail freshness until re-seeded — that is intentional for a useful CI gate.
 
-### 3.2 Owner and PII tags
+### 3.2 Owner, classification, and PII
 
-Ownership and sensitivity are tagged in YAML so docs and lineage tools can surface them:
+Ownership and sensitivity are declared so docs, lineage, and CI can surface them:
 
-- Project default: models carry `meta.owner: analyst`.
+- Project default: models carry `meta.owner: analyst` (also required on every gold model by governance rule 4).
 - Sources: table-level `owner`; customer, staff, and shipping identity fields use `meta.contains_pii: true` and `tags: [pii]`.
-- Gold: `dim_customer` / `dim_staff` (and name/email/phone columns) are marked the same way.
+- Gold classification (`governance/classification.yaml`): every gold column has exactly one of `public` / `internal` / `confidential` / `restricted`.
+- **Restricted PII is not in gold.** Names, email, and phone stay in silver / `snapshot_customer` only. `dim_customer` and `dim_staff` keep keys, role/geography, and confidential business IDs. The ask-your-data schema prompt must not list restricted column names (rule 3).
+- Public mart `sales_daily_v1` aggregates daily revenue/margin/transactions with **no** customer or staff identifiers.
 
-**Honest limit:** this is **portfolio practice on synthetic data**, not a production DLP or access-control system. Secrets still stay in local `.env` (never committed).
+**Honest limit:** this **limits personal data in reports and AI tools** if systems are breached (aligned with the spirit of Australian Privacy Principle 11). It does **not** stop hacking, and it is not a production DLP or access-control system. Demo data is synthetic. Secrets still stay in local `.env` (never committed).
 
 ### 3.3 Gold model contracts
 
-Every gold model (`dim_date`, `dim_location`, `dim_product`, `dim_staff`, `dim_customer`, `fact_sales`) has **`contract: enforced: true`** with explicit column `data_type`s matched to DuckDB.
+Every gold model (`dim_date`, `dim_location`, `dim_product`, `dim_staff`, `dim_customer`, `fact_sales`, `sales_daily_v1`) has **`contract: enforced: true`** with explicit column `data_type`s matched to DuckDB.
 
 **Business meaning:** reporting tables cannot silently change shape or types — a breaking rename or type drift fails the build before Parquet / dashboards update.
 
@@ -86,10 +94,10 @@ Every gold model (`dim_date`, `dim_location`, `dim_product`, `dim_staff`, `dim_c
 
 | Exposure | Type | Audience | Feed |
 |----------|------|----------|------|
-| **Power BI owner / accountant dashboards** | Dashboard | Owner, accountant | `powerbi/export/*.parquet` after a green pipeline |
-| **Ask-your-data (Streamlit + Gemini)** | Application | Analyst, owner | Live DuckDB `main_gold` (read-only) |
+| **Power BI owner / accountant dashboards** | Dashboard | Owner, accountant | `powerbi/export/*.parquet` after a green pipeline (includes `sales_daily_v1`) |
+| **Ask-your-data (Streamlit + Gemini)** | Application | Analyst, owner | Live DuckDB `main_gold` (read-only; no restricted columns in the schema prompt) |
 
-Both depend on the full gold star (`fact_sales` + dimensions). Exposures **document** lineage; they do not deploy Power BI or Streamlit.
+Power BI depends on the gold star plus `sales_daily_v1`. Ask-your-data depends on the star tables. Exposures **document** lineage; they do not deploy Power BI or Streamlit.
 
 ### 3.5 Business-rule tests
 
@@ -126,17 +134,20 @@ GitHub Actions (`.github/workflows/ci.yml`) on every PR and on `main`:
 4. `dbt run` (bronze/silver + non-customer gold)  
 5. `dbt snapshot` (`snapshot_customer`)  
 6. **`dbt build`** on gold models + all singular/generic tests (SCD + business rules)  
-7. SQLFluff on `dbt_model/models` (relaxed rules; macros loaded for Jinja)
+7. **`python scripts/check_governance.py`** (rules 1–5 vs warehouse, manifest, text2sql prompt)  
+8. SQLFluff on `dbt_model/models` (relaxed rules; macros loaded for Jinja)  
+9. text2sql safety unit checks (no Gemini)
 
 Locally (from `dbt_model`, after a seed / pipeline load):
 
 ```bash
 dbt source freshness --profiles-dir .
 dbt build --select path:models/gold path:tests --profiles-dir .
+cd .. && python scripts/check_governance.py
 dbt docs generate --profiles-dir .   # lineage includes exposures + tags
 ```
 
-**Green CI** means freshness, contracts, gold tests (including business rules), and lint all passed on the committed seed — not that every store filed complete data for a calendar day.
+**Green CI** means freshness, contracts, gold tests (including business rules), governance classification/PII/glossary checks, and lint all passed on the committed seed — not that every store filed complete data for a calendar day.
 
 ---
 
@@ -161,9 +172,9 @@ There is **no** gold column for warehouse import time (`imported_at` / `loaded_a
 ## 5. Data handling
 
 - Data in this repo demo is **synthetic** (not live customer PII from a production retailer).  
-- PII **tags** mark where real identity fields would sit — see section 3.2.  
+- **Restricted personal fields** (names, email, phone) are kept out of gold and out of the AI schema prompt; they remain in silver / snapshot for lineage demos. Source YAML still tags those landing fields as PII — see section 3.2.  
 - Secrets (`MYSQL_PASSWORD`, `GEMINI_API_KEY`) stay in local `.env` — never commit.  
-- Ask-your-data sends the gold schema description and the user question to **Gemini** (external API) to draft SQL; results are computed locally in DuckDB.  
+- Ask-your-data sends the gold schema description and the user question to **Gemini** (external API) to draft SQL; results are computed locally in DuckDB. Outbound questions still mask email/phone patterns as a second guard.  
 - Rebuild path: MySQL seed/generators → pipeline → gold → Parquet.
 
 ---
@@ -186,7 +197,7 @@ There is **no** gold column for warehouse import time (`imported_at` / `loaded_a
 - Incremental fact load uses a **`created_at` cursor** — new inserts are covered; **in-place amendments** that keep an old `created_at` may not be picked up.  
 - Stopping Parquet export after a failed test does **not** by itself freeze DuckDB that Streamlit reads — use the manual reopen practice above.  
 - dbt tests check keys, relationships, allowed values, GST identity, return signs, and non-null cost — they do **not** prove every revenue total is economically correct.  
-- Owner / PII tags and exposures improve discoverability; they do **not** enforce row-level security or deploy dashboards.  
+- Classification + CI reduce personal data in gold/AI; they do **not** stop attackers, enforce row-level security, or deploy dashboards.  
 - Read-only AI does **not** guarantee a correct business answer.  
 - Demo volume is a **smaller seed** plus synthetic trading days; architecture is sized for larger mid-size retail.  
 - CI freshness depends on seeding “now”; it validates the **check is wired**, not a production SLA against live stores.
@@ -197,5 +208,6 @@ There is **no** gold column for warehouse import time (`imported_at` / `loaded_a
 
 | Date | Change | Assets to check |
 |------|--------|-----------------|
+| 2026-12-12 | Governance lite: classification + glossary + RULES, `check_governance.py` in CI, PII removed from gold dims / AI prompt, `sales_daily_v1` public mart, `dim_date` spine through 2035 | `governance/`, `scripts/check_governance.py`, CODEOWNERS, gold models/schema, `text2sql/schema.py`, CI, README, this page |
 | 2026-11-19 | Governance as code: freshness, owner/PII tags, gold contracts, exposures, business-rule tests, `au_state_code` macro, CI freshness step | this page, `sources.yml`, `exposures.yml`, gold `schema.yml`, `tests/assert_*`, `macros/au_state_code.sql`, CI workflow, [data-transformation](./data-transformation.md) |
 | 2026-09-17 | Added glossary, gold dictionary, governance, refresh/incremental limits; aligned dbt + ask-your-data notes | `data-understanding`, this page, `data-transformation`, `schema.yml`, `text2sql/schema.py`, data-product / README links |

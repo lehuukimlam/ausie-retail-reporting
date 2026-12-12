@@ -178,14 +178,14 @@ models:
   - name: dim_staff
     description: >
       Staff VERSION dimension (SCD2). One row = one staff role/location version.
-      Online sales often have no staff on the fact.
+      Online sales often have no staff on the fact. Names and email stay in silver
+      only — gold keeps keys, role, and home store for attribution without PII.
     config:
       contract:
         enforced: true
     meta:
       owner: analyst
       layer: gold
-      contains_pii: true
     columns:
       - name: staff_key
         description: Staff version key. Joins to fact_sales.staff_key when present.
@@ -196,7 +196,7 @@ models:
           - unique
           - not_null
       - name: staff_id
-        description: Durable staff id across versions.
+        description: Durable staff id across versions (confidential business key).
         data_type: bigint
         constraints:
           - type: not_null
@@ -206,26 +206,6 @@ models:
         data_type: varchar
       - name: home_store_id
         data_type: bigint
-      - name: first_name
-        data_type: varchar
-        meta:
-          contains_pii: true
-        tags: [pii]
-      - name: last_name
-        data_type: varchar
-        meta:
-          contains_pii: true
-        tags: [pii]
-      - name: staff_name
-        data_type: varchar
-        meta:
-          contains_pii: true
-        tags: [pii]
-      - name: email
-        data_type: varchar
-        meta:
-          contains_pii: true
-        tags: [pii]
       - name: role_name
         data_type: varchar
       - name: state_code
@@ -242,7 +222,8 @@ models:
       Customer VERSION dimension (warehouse SCD2 from snapshot_customer).
       One row = one customer attribute version (e.g. state/address as-at that
       period), not one forever person. Guests have no customer_key on fact_sales
-      (blank is allowed — not a fake Guest row).
+      (blank is allowed — not a fake Guest row). Names, email, and phone stay in
+      silver / snapshot only — gold keeps keys and geography for reporting.
       Singular tests: assert_dim_customer_no_overlap, assert_dim_customer_one_current.
     config:
       contract:
@@ -250,7 +231,6 @@ models:
     meta:
       owner: analyst
       layer: gold
-      contains_pii: true
     columns:
       - name: customer_key
         description: >
@@ -263,7 +243,7 @@ models:
           - unique
           - not_null
       - name: customer_id
-        description: Durable CRM customer id across versions.
+        description: Durable CRM customer id across versions (confidential).
         data_type: bigint
         constraints:
           - type: not_null
@@ -271,36 +251,6 @@ models:
           - not_null
       - name: customer_number
         data_type: varchar
-      - name: first_name
-        data_type: varchar
-        meta:
-          contains_pii: true
-        tags: [pii]
-      - name: last_name
-        data_type: varchar
-        meta:
-          contains_pii: true
-        tags: [pii]
-      - name: customer_name
-        data_type: varchar
-        meta:
-          contains_pii: true
-        tags: [pii]
-      - name: email
-        description: Customer email as stored for this version.
-        data_type: varchar
-        constraints:
-          - type: not_null
-        meta:
-          contains_pii: true
-        tags: [pii]
-        tests:
-          - not_null
-      - name: phone
-        data_type: varchar
-        meta:
-          contains_pii: true
-        tags: [pii]
       - name: suburb
         data_type: varchar
       - name: state_code
@@ -329,6 +279,59 @@ models:
           - type: not_null
         tests:
           - not_null
+
+  - name: sales_daily_v1
+    description: >
+      Public daily sales summary by trading date, location, and channel.
+      Aggregated from fact_sales; no customer or staff identifiers.
+      Contract-enforced shape for broader reporting consumers.
+    config:
+      contract:
+        enforced: true
+    meta:
+      owner: analyst
+      layer: gold
+      sensitivity: public_mart
+    columns:
+      - name: date_key
+        description: Trading date key (YYYYMMDD).
+        data_type: bigint
+        constraints:
+          - type: not_null
+        tests:
+          - not_null
+          - relationships:
+              to: ref('dim_date')
+              field: date_key
+      - name: location_key
+        description: Location key for the day/channel grain.
+        data_type: bigint
+        constraints:
+          - type: not_null
+        tests:
+          - not_null
+          - relationships:
+              to: ref('dim_location')
+              field: location_key
+      - name: channel
+        description: Channel on the fact (offline or online).
+        data_type: varchar
+        constraints:
+          - type: not_null
+        tests:
+          - not_null
+          - accepted_values:
+              values: ["offline", "online"]
+      - name: net_revenue_ex_gst
+        description: Sum of revenue_ex_gst (returns already signed).
+        data_type: decimal(38,2)
+      - name: gross_margin
+        description: Net revenue ex GST minus product cost ex GST.
+        data_type: decimal(38,4)
+      - name: sale_transactions
+        description: >
+          Distinct non-return transactions (source_system + transaction_id).
+        data_type: bigint
 
   - name: fact_sales
     description: >

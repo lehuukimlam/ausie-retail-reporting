@@ -30,7 +30,7 @@ jobs:
       - name: Install Python deps
         run: |
           python -m pip install --upgrade pip
-          pip install "dbt-duckdb>=1.8.0" "duckdb>=1.1.0" "sqlfluff>=3.0.0,<4"
+          pip install "dbt-duckdb>=1.8.0" "duckdb>=1.1.0" "sqlfluff>=3.0.0,<4" "pyyaml>=6.0"
 
       - name: Seed DuckDB from mysql/seed.sql (no MySQL / DLT)
         run: python scripts/ci_seed_duckdb.py
@@ -57,6 +57,9 @@ jobs:
           dbt build
           --select path:models/gold path:tests
           --profiles-dir .
+
+      - name: Governance checks (rules 1-5)
+        run: python scripts/check_governance.py
 
       - name: SQLFluff (permissive — models only)
         run: |

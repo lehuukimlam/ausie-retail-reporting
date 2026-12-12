@@ -17,7 +17,7 @@ How to run (from repo root):
 
 Notes:
   - Calls `dbt snapshot` itself for the mid-demo capture (pipelines also snapshot on each run).
-  - Extends dim_date through 2026 so today's post-move sale can join.
+  - dim_date spine runs through 2035 so today's post-move sale can join.
   - Idempotent-ish: resets Alice to NSW and removes prior demo sale rows first.
 """
 

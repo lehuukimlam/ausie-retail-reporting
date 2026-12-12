@@ -1,0 +1,5 @@
+# Owner reviews changes to governance, reporting models and the AI prompt.
+/governance/                    @lehuukimlam
+/dbt_model/models/gold/         @lehuukimlam
+/text2sql/                      @lehuukimlam
+/scripts/check_governance.py    @lehuukimlam
