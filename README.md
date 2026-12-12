@@ -239,7 +239,7 @@ Local mirror of the CI dbt path:
 ```bash
 python scripts/ci_seed_duckdb.py
 cd dbt_model
-dbt run --exclude dim_customer fact_sales --profiles-dir .
+dbt run --exclude dim_customer fact_sales sales_daily_v1 --profiles-dir .
 dbt snapshot --select snapshot_customer --profiles-dir .
 dbt build --select path:models/gold path:tests --profiles-dir .
 cd ..

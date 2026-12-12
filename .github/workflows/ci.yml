@@ -45,7 +45,8 @@ jobs:
 
       - name: dbt run (bronze/silver + non-customer gold)
         working-directory: dbt_model
-        run: dbt run --exclude dim_customer fact_sales --profiles-dir .
+        # sales_daily_v1 depends on fact_sales — build it only in the later gold step
+        run: dbt run --exclude dim_customer fact_sales sales_daily_v1 --profiles-dir .
 
       - name: dbt snapshot (customer SCD2 history)
         working-directory: dbt_model
