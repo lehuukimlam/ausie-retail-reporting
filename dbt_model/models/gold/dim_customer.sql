@@ -9,8 +9,8 @@
   - Grain: one row per customer VERSION, not one forever person.
   - customer_key = dbt_scd_id (stable surrogate per snapshot version).
   - customer_id = durable CRM id across versions.
-  - Names / email / phone / suburb / state_code / postcode / country as-of that version
-    (email is cleaned lower/trim from silver via the snapshot).
+  - Restricted PII (names, email, phone) stays in silver / snapshot only — not in gold.
+  - Geography: suburb / state_code / postcode / country as-of that version.
   - valid_from / valid_to / is_current from dbt_valid_* (dates for reporting joins).
   - Earliest version per customer: valid_from fixed to 1900-01-01 (not created_at).
     Seed / CI often leave created_at null then stamp "today", which would put the
@@ -22,11 +22,6 @@ select
     dbt_scd_id as customer_key,
     customer_id,
     customer_number,
-    first_name,
-    last_name,
-    trim(coalesce(first_name, '') || ' ' || coalesce(last_name, '')) as customer_name,
-    email,
-    phone,
     suburb,
     state_code,
     postcode_text as postcode,

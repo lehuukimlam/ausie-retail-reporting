@@ -65,13 +65,15 @@ TABLE_NOTES = {
     "dim_staff": (
         "Staff VERSION (source-managed SCD2 in OLTP). PK staff_key = staff version. "
         "fact_sales.staff_key is the version stamped on the ticket. "
-        "Use staff_name, role_name. Online sales may have no staff."
+        "Use role_name and staff_key / staff_id for attribution. "
+        "Names and email are not in gold. Online sales may have no staff."
     ),
     "dim_customer": (
         "Customer VERSION (warehouse SCD2 from dbt snapshot). PK customer_key is a version id. "
         "fact_sales.customer_key is the version valid on the sale trading date "
         "(state_code/address as-at that day). Also has durable customer_id, valid_from, "
-        "valid_to, is_current. Guests are null on the fact."
+        "valid_to, is_current. Guests are null on the fact. "
+        "Names, email, and phone are not in gold — use state_code / suburb / postcode only."
     ),
 }
 

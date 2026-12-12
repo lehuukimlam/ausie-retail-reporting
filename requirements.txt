@@ -5,6 +5,7 @@ duckdb>=1.1.0
 pymysql>=1.1.0
 sqlalchemy>=2.0.0
 python-dotenv>=1.0.0
+pyyaml>=6.0
 
 # Text-to-SQL (gold layer questions)
 google-genai>=1.0.0

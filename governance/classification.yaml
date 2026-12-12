@@ -1,0 +1,36 @@
+# Sensitivity levels, inspired by maketools-company/datagovernance-as-code (Apache-2.0).
+# Every gold column must appear exactly once below.
+levels:
+  public:       May be shared outside the business (e.g. product names).
+  internal:     Any staff member may use it for reporting.
+  confidential: Business-sensitive (cost, margin). Share only on purpose.
+  restricted:   Personal data that identifies a person. Never in gold or in the AI prompt.
+
+columns:
+  fact_sales:
+    internal: [fact_sales_key, date_key, location_key, staff_key, product_key, customer_key,
+               channel, source_system, transaction_id, line_id, original_transaction_id,
+               is_return, qty, revenue_inc_gst, revenue_ex_gst, discount_inc_gst, gst_amount,
+               unit_price_inc_gst]
+    confidential: [customer_id, product_cost_ex_gst]
+  dim_customer:
+    internal: [customer_key, state_code, country_code, valid_from, valid_to, is_current]
+    confidential: [customer_id, customer_number, suburb, postcode]
+    restricted: [first_name, last_name, customer_name, email, phone]
+  dim_staff:
+    internal: [staff_key, home_store_id, role_name, state_code, valid_from, valid_to, is_current]
+    confidential: [staff_id, staff_number]
+    restricted: [first_name, last_name, staff_name, email]
+  dim_product:
+    public: [sku, product_name, category_name, brand_name]
+    internal: [product_key, product_id, unit_of_measure, unit_price_ex_gst, unit_price_inc_gst,
+               gst_rate, is_active, valid_from, valid_to, is_current]
+    confidential: [unit_cost_ex_gst, unit_cost_inc_gst]
+  dim_location:
+    public: [store_code, store_name, channel, state_code, suburb, postcode, country_code]
+    internal: [location_key, timezone_name, is_active]
+  dim_date:
+    public: [date_key, full_date, calendar_year, calendar_month, month_name, calendar_day,
+             day_name, iso_week, fiscal_year_au, season_au, is_boxing_day, is_eofy, is_click_frenzy]
+  sales_daily_v1:
+    public: [date_key, location_key, channel, net_revenue_ex_gst, gross_margin, sale_transactions]

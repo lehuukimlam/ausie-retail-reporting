@@ -1,0 +1,51 @@
+# One agreed definition per metric. Owner = the person who approves definition changes.
+metrics:
+  - name: net_revenue_ex_gst
+    definition: Sum of line revenue excluding GST, after discounts. Returns are negative, so they reduce it.
+    grain: sale/return line (fact_sales)
+    formula: sum(fact_sales.revenue_ex_gst)
+    columns: [fact_sales.revenue_ex_gst]
+    owner: accountant
+    edge_cases:
+      - Shipping on online orders is not in the line revenue.
+      - Never subtract returns a second time; they are already signed.
+
+  - name: gross_margin
+    definition: Net revenue ex GST minus product cost ex GST.
+    grain: sale/return line, summed to any report level
+    formula: sum(revenue_ex_gst) - sum(product_cost_ex_gst)
+    columns: [fact_sales.revenue_ex_gst, fact_sales.product_cost_ex_gst]
+    owner: accountant
+    edge_cases:
+      - Cost uses the product version on the sale, not today's cost.
+      - Excludes freight, staff wages and store overheads.
+
+  - name: return_rate
+    definition: Value of returned goods divided by value of sold goods (both ex GST, absolute values).
+    grain: period / channel / product
+    formula: abs(sum(revenue_ex_gst where is_return)) / sum(revenue_ex_gst where not is_return)
+    columns: [fact_sales.revenue_ex_gst, fact_sales.is_return]
+    owner: owner
+    edge_cases:
+      - A return can land in a later period than its original sale; it counts in the return period.
+      - Divide by zero when a period has no sales: return null, not 0.
+
+  - name: average_basket_value
+    definition: Net revenue ex GST divided by number of distinct sale transactions (returns excluded from the count).
+    grain: transaction (source_system + transaction_id)
+    formula: sum(revenue_ex_gst) / count(distinct (source_system, transaction_id) where not is_return)
+    columns: [fact_sales.revenue_ex_gst, fact_sales.source_system, fact_sales.transaction_id, fact_sales.is_return]
+    owner: owner
+    edge_cases:
+      - POS and online IDs can overlap, so always count with source_system.
+      - fact_sales is at line grain; do not count rows.
+
+  - name: active_customers
+    definition: Distinct loyalty customers with at least one non-return purchase in the period.
+    grain: customer (durable customer_id), not customer version
+    formula: count(distinct customer_id where customer_id is not null and not is_return)
+    columns: [fact_sales.customer_id, fact_sales.is_return]
+    owner: owner
+    edge_cases:
+      - Guest checkouts (null customer_id) are excluded.
+      - Count customer_id, not customer_key, or a moved customer is counted twice.
