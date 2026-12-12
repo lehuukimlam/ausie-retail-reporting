@@ -131,7 +131,7 @@ GitHub Actions (`.github/workflows/ci.yml`) on every PR and on `main`:
 1. Seed DuckDB from `mysql/seed.sql` (no MySQL / DLT in Actions)  
 2. `dbt parse`  
 3. **`dbt source freshness`**  
-4. `dbt run` (bronze/silver + non-customer gold)  
+4. `dbt run` (bronze/silver + non-customer gold; excludes `dim_customer` / `fact_sales` / `sales_daily_v1`)  
 5. `dbt snapshot` (`snapshot_customer`)  
 6. **`dbt build`** on gold models + all singular/generic tests (SCD + business rules)  
 7. **`python scripts/check_governance.py`** (rules 1–5 vs warehouse, manifest, text2sql prompt)  
