@@ -28,7 +28,7 @@ Technical detail lives in the pipeline folders. Design guides are written in **b
 2. [docs/data-understanding.md](docs/data-understanding.md) — data shapes, glossary, gold dictionary  
 3. [docs/data-architecture-stack.md](docs/data-architecture-stack.md) — how the stages fit  
 4. [docs/data-transformation.md](docs/data-transformation.md) — cleaning, tests, refresh limits  
-5. [docs/data-governance.md](docs/data-governance.md) — trust rules, freshness, failure handling  
+5. [docs/data-governance.md](docs/data-governance.md) — plain-English governance (pillars, functions, quality)  
 6. [docs/data-product.md](docs/data-product.md) — what owners/accountants open (with screenshots)
 
 | Design document | What a business reader gets |
@@ -36,7 +36,7 @@ Technical detail lives in the pipeline folders. Design guides are written in **b
 | [docs/data-understanding.md](docs/data-understanding.md) | Raw shapes, gold ERD, **business glossary** and **gold data dictionary** |
 | [docs/data-architecture-stack.md](docs/data-architecture-stack.md) | How the end-to-end solution is put together, in plain stages |
 | [docs/data-transformation.md](docs/data-transformation.md) | Cleaning, gold tests, incremental refresh limits |
-| [docs/data-governance.md](docs/data-governance.md) | How reporting stays trustworthy (rules, freshness, failure handling) |
+| [docs/data-governance.md](docs/data-governance.md) | Plain-English governance: pillars, seven functions, quality, gaps |
 | [docs/data-product.md](docs/data-product.md) | What stakeholders open (Power BI + ask-your-data), lined to use cases and requirements |
 
 ---
@@ -206,18 +206,20 @@ Power BI and text-to-SQL both read **gold**, so figures stay aligned.
 
 ## Data Governance
 
-A small **governance-as-code** layer lives in-repo under `governance/` and is checked in CI after `dbt build`:
+In plain English: keep reporting data **available, usable, accurate, and appropriately protected** — the four pillars from *Intelligent Data Governance For Dummies* (Hitachi Vantara, Lawrence C. Miller), studied as a learning reference.
 
-| Piece | Role |
-|-------|------|
-| `governance/classification.yaml` | Four sensitivity levels (`public` / `internal` / `confidential` / `restricted`); every gold column is labelled |
-| `governance/glossary.yaml` | Agreed metric definitions (grain, formula, owner, edge cases) |
-| `governance/RULES.md` | Seven numbered rules; rules 1–5 are enforced by `scripts/check_governance.py` |
-| `CODEOWNERS` | Owner review for governance files, gold models, and the AI schema prompt |
+MySQL POS/online is the **system of record**. Gold reporting tables and ask-your-data are **consumers**. A small **governance-as-code** pack under `governance/` is checked in CI after `dbt build`:
 
-**What this is for:** limit how much personal data (names, email, phone) appears in **gold reporting tables** and in the **ask-your-data** schema prompt — so if systems are breached, less personal information is exposed in reports and AI tools. That aligns with the spirit of Australian Privacy Principle 11 (security of personal information). **It does not stop hacking** and is not a production access-control or DLP system.
+| Piece | Plain role |
+|-------|------------|
+| `classification.yaml` | Tags every gold column (public → restricted) |
+| `glossary.yaml` | One agreed meaning per metric (stops dashboard fatigue) |
+| `RULES.md` + `check_governance.py` | Written rules; rules 1–5 fail CI when broken |
+| `CODEOWNERS` | Owner review for governance, gold, and the AI prompt |
 
-Governance approach inspired by [maketools-company/datagovernance-as-code](https://github.com/maketools-company/datagovernance-as-code) (Apache License 2.0). Details: [docs/data-governance.md](docs/data-governance.md).
+**Privacy:** names, email, and phone stay out of gold and out of the AI schema prompt. That **limits exposure** in reports/AI if systems are breached; it **does not stop hacking**. Spirit of Australian Privacy Principle 11.
+
+Structural inspiration: [maketools-company/datagovernance-as-code](https://github.com/maketools-company/datagovernance-as-code) (Apache License 2.0). Full plain-English map (pillars, seven functions, quality, honest gaps): [docs/data-governance.md](docs/data-governance.md).
 
 ---
 
